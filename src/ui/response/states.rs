@@ -41,7 +41,20 @@ pub fn loading<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Messa
 pub fn empty(t: &Tokens) -> Element<'_, Message> {
     column![
         TabBar::new(t).tab(Tab::caption(CAPTION)),
-        centered(prompt(t, "No response yet", "Press", SEND_KEYS, "to send it")),
+        centered(
+            column![
+                container(icons::send().color(t.accent_text))
+                    .center(Length::Fixed(crate::ui::theme::CONTROL_XL))
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(t.accent_soft)),
+                        border: Border { radius: crate::ui::theme::RADIUS_LG.into(), ..Default::default() },
+                        ..Default::default()
+                    }),
+                prompt(t, "No response yet", "Press", SEND_KEYS, "to send a request"),
+            ]
+            .spacing(SPACE_LG)
+            .align_x(Alignment::Center),
+        ),
     ]
     .into()
 }

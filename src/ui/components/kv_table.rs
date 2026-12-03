@@ -3,7 +3,7 @@
 //! placeholder row that turns into a real row as soon as it is typed in.
 
 use iced::widget::{Space, checkbox, column, container, hover, row, text, text_input};
-use iced::{Alignment, Background, Border, Element, Font, Length, Padding};
+use iced::{Alignment, Background, Border, Element, Length, Padding};
 
 use crate::message::KvField;
 use crate::ui::components::hover_box::hover_box;
@@ -11,7 +11,7 @@ use crate::ui::components::icon_button::IconSize;
 use crate::ui::components::{field, hairline, icon_button, tooltip, vhairline};
 use crate::ui::icons;
 use crate::ui::theme::{
-    CONTROL_LG, HAIRLINE, LINE_SM, MONO, line, RADIUS_XS, SPACE_LG, SPACE_MD, TABLE_ROW_HEIGHT, TEXT_SM, Tokens,
+    CONTROL_LG, HAIRLINE, LINE_SM, line, RADIUS_XS, SPACE_LG, SPACE_MD, TABLE_ROW_HEIGHT, TEXT_SM, Tokens,
     UI_FONT,
 };
 
@@ -81,8 +81,8 @@ pub fn kv_table<'a, M: Clone + 'a>(
 
 fn data_row<'a, M: Clone + 'a>(t: &'a Tokens, r: Row<'a, M>, a: Actions<M>) -> Element<'a, M> {
     let id = r.id;
-    let key = cell(t, "Key", r.key, MONO, Some(input_id(id, KvField::Key)), move |s| (a.key)(id.to_owned(), s));
-    let value = cell(t, "Value", r.value, MONO, Some(input_id(id, KvField::Value)), move |s| (a.value)(id.to_owned(), s));
+    let key = cell(t, "Key", r.key, Some(input_id(id, KvField::Key)), move |s| (a.key)(id.to_owned(), s));
+    let value = cell(t, "Value", r.value, Some(input_id(id, KvField::Value)), move |s| (a.value)(id.to_owned(), s));
     let mut value_cell = row![value].align_y(Alignment::Center);
     if let Some(suffix) = r.suffix {
         value_cell = value_cell.push(suffix);
@@ -112,8 +112,8 @@ fn placeholder_row<'a, M: Clone + 'a>(t: &'a Tokens, a: Actions<M>, placeholder:
         columns(
             t,
             Space::new().width(EDGE_CELL).into(),
-            cell(t, placeholder, "", UI_FONT, None, move |s| (a.append)(KvField::Key, s)),
-            cell(t, "Value", "", UI_FONT, None, move |s| (a.append)(KvField::Value, s)),
+            cell(t, placeholder, "", None, move |s| (a.append)(KvField::Key, s)),
+            cell(t, "Value", "", None, move |s| (a.append)(KvField::Value, s)),
         ),
     )
 }
@@ -142,7 +142,6 @@ fn cell<'a, M: Clone + 'a>(
     t: &'a Tokens,
     placeholder: &'a str,
     value: &'a str,
-    font: Font,
     id: Option<iced::widget::Id>,
     on_input: impl Fn(String) -> M + 'a,
 ) -> Element<'a, M> {
@@ -155,7 +154,7 @@ fn cell<'a, M: Clone + 'a>(
     }
     input
         .on_input(on_input)
-        .font(font)
+        .font(UI_FONT)
         .size(TEXT_SM)
         .padding([0.0, SPACE_MD])
         .style(move |_, status| field::cell(t, status))

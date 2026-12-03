@@ -9,7 +9,7 @@ use crate::error::UpdateError;
 use crate::{Asset, UpdateInfo};
 
 const LATEST_RELEASE_API: &str =
-    "https://api.github.com/repos/rust-man-org/rustman/releases/latest";
+    "https://api.github.com/repos/WahyuSiddarta/rustman/releases/latest";
 
 /// The archive type the updater installs. The macOS release also uploads a
 /// DMG whose name holds the same platform token, so the name alone can't
@@ -56,7 +56,15 @@ const TOKEN_VAR: &str = "RUSTMAN_GITHUB_TOKEN";
 pub(crate) async fn check(current: &str) -> Result<Option<UpdateInfo>, UpdateError> {
     let target = asset_target()?;
     let release = fetch_latest(current).await?;
-    let latest = latest_version(&release);
+    select_update(current, target, &release)
+}
+
+fn select_update(
+    current: &str,
+    target: &'static str,
+    release: &GhRelease,
+) -> Result<Option<UpdateInfo>, UpdateError> {
+    let latest = latest_version(release);
     if !version_gt(&latest, current) {
         return Ok(None);
     }
@@ -65,22 +73,21 @@ pub(crate) async fn check(current: &str) -> Result<Option<UpdateInfo>, UpdateErr
         .assets
         .iter()
         .find(|a| a.name == CHECKSUMS_ASSET)
-        .map(|a| trusted(&a.browser_download_url))
-        .transpose()?;
+        .ok_or(UpdateError::MissingChecksums)?;
     Ok(Some(UpdateInfo {
         version: latest,
         current: current.to_owned(),
         asset: Asset {
             name: archive.name.clone(),
             url: trusted(&archive.browser_download_url)?,
-            checksums,
+            checksums: trusted(&checksums.browser_download_url)?,
         },
     }))
 }
 
 /// Installs exactly the release `update` describes, which [`check`] found
 /// and the user accepted, after making sure it is still newer than
-/// `current` and, when the release lists checksums, that the archive
+/// `current` and that the archive
 /// matches its own.
 pub(crate) async fn install(update: &UpdateInfo, current: &str) -> Result<String, UpdateError> {
     if !version_gt(&update.version, current) {
@@ -92,10 +99,8 @@ pub(crate) async fn install(update: &UpdateInfo, current: &str) -> Result<String
     let client = download_client(current)?;
     let asset = &update.asset;
     let archive = download(&client, &asset.url, MAX_ARCHIVE_BYTES).await?;
-    if let Some(checksums) = &asset.checksums {
-        let checksums = download(&client, checksums, MAX_CHECKSUMS_BYTES).await?;
-        verify(&archive, &asset.name, &checksums)?;
-    }
+    let checksums = download(&client, &asset.checksums, MAX_CHECKSUMS_BYTES).await?;
+    verify(&archive, &asset.name, &checksums)?;
     tokio::task::spawn_blocking(move || archive::replace_running_binary(&archive)).await??;
     Ok(update.version.clone())
 }
@@ -339,6 +344,22 @@ mod tests {
         assert_eq!(picked.name, "rustman-linux-x86_64.tar.gz");
     }
 
+    #[test]
+    fn a_release_without_a_checksum_manifest_is_not_offered() {
+        let name = format!("rustman-example{ASSET_EXTENSION}");
+        let release = GhRelease {
+            tag_name: "v2.0.0".into(),
+            assets: vec![GhAsset {
+                browser_download_url: format!("https://github.com/releases/{name}"),
+                name,
+            }],
+        };
+        assert!(matches!(
+            select_update("1.0.0", "example", &release),
+            Err(UpdateError::MissingChecksums)
+        ));
+    }
+
     const ARCHIVE: &[u8] = b"archive bytes";
 
     fn sums(lines: &[String]) -> Vec<u8> {
@@ -396,7 +417,7 @@ mod tests {
             asset: Asset {
                 name: "a.zip".into(),
                 url: "https://github.com/a.zip".into(),
-                checksums: None,
+                checksums: "https://github.com/SHA256SUMS".into(),
             },
         }
     }

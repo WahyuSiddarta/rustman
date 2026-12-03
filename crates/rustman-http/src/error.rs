@@ -31,6 +31,8 @@ pub(crate) enum SendError {
         "Refused a redirect from HTTPS to plain HTTP, which would expose the request's headers, auth or body"
     )]
     InsecureRedirect,
+    #[error("Refused to resend the request body to another origin")]
+    CrossOriginBody,
 }
 
 fn category(e: &reqwest::Error) -> &'static str {

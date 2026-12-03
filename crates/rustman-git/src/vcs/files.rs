@@ -255,6 +255,29 @@ pub fn write_working_tree(
 ) -> Result<Skipped, GitError> {
     let repo = open(data_dir)?;
     let workdir = workdir(&repo)?;
+    let mut skipped = sync_collections(workdir, collections)?;
+    write_global_scripts(
+        workdir,
+        global_pre_request_script,
+        global_test_script,
+        &mut skipped,
+    )?;
+    Ok(skipped)
+}
+
+/// Syncs only collection files. App-wide scripts are managed locally.
+pub fn write_collections(
+    data_dir: &Path,
+    collections: &[ImportedCollection],
+) -> Result<Skipped, GitError> {
+    let repo = open(data_dir)?;
+    sync_collections(workdir(&repo)?, collections)
+}
+
+fn sync_collections(
+    workdir: &Path,
+    collections: &[ImportedCollection],
+) -> Result<Skipped, GitError> {
     let mut skipped = Skipped::default();
 
     let mut current = HashSet::new();
@@ -288,12 +311,6 @@ pub fn write_working_tree(
         }
     }
 
-    write_global_scripts(
-        workdir,
-        global_pre_request_script,
-        global_test_script,
-        &mut skipped,
-    )?;
     Ok(skipped)
 }
 

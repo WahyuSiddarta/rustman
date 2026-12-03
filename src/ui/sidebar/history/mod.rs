@@ -82,7 +82,7 @@ fn entry_row(t: &'static Tokens, entry: &model::EntryLine) -> Element<'static, M
     let content = row![
         text(entry.method.clone())
             .size(TEXT_CAPTION)
-            .font(MONO)
+            .font(UI_FONT_MEDIUM)
             .color(t.method_color(&entry.method))
             .width(*METHOD_COLUMN),
         container(url).width(Length::Fill).clip(true),

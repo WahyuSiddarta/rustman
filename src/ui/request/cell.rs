@@ -84,7 +84,7 @@ pub fn preview<'a, M: 'a>(value: &str, t: &'a crate::ui::theme::Tokens) -> Eleme
     row![
         text(head)
             .size(crate::ui::theme::TEXT_SM)
-            .font(crate::ui::theme::MONO)
+            .font(crate::ui::theme::UI_FONT)
             .color(t.text)
             .width(Length::Fill),
         text(rustman_core::text::human_size(value.len()))

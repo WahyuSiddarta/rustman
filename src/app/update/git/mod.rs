@@ -473,18 +473,6 @@ fn apply_sync(state: &mut AppState, collections: Vec<ImportedCollection>) {
     }
 }
 
-/// Applies a repo's saved global script (if it has one) to live app state —
-/// leaves the current global script alone if the repo has none saved, same
-/// as `apply_sync` only ever adds/updates collections rather than wiping
-/// ones a different repo owns.
-fn apply_global_script(state: &mut AppState, global_script: Option<(String, String)>) {
-    let Some((pre_request, test)) = global_script else {
-        return;
-    };
-    state.global_pre_request_editor = iced::widget::text_editor::Content::with_text(&pre_request);
-    state.global_test_editor = iced::widget::text_editor::Content::with_text(&test);
-}
-
 #[cfg(test)]
 mod restore_tests {
     use super::*;

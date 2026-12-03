@@ -29,8 +29,8 @@ use crate::ui::theme::{MONO, TEXT_MD, UI_FONT};
 const FONTS: [&[u8]; 4] = [
     include_bytes!("../../../assets/fonts/lucide.ttf"),
     include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSans-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSans-Medium.ttf"),
+    include_bytes!("../../../assets/fonts/PlusJakartaSans-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/PlusJakartaSans-Medium.ttf"),
 ];
 const VIEWPORT: Size = Size::new(1280.0, 800.0);
 const CHILD: &str = "RM_BENCH_CHILD";

@@ -34,6 +34,8 @@ pub(crate) enum UpdateError {
     TooLarge(usize),
     #[error("the release's SHA256SUMS isn't text")]
     BadChecksums,
+    #[error("the release is missing SHA256SUMS")]
+    MissingChecksums,
     #[error("the release's SHA256SUMS has no entry for {0}")]
     NoChecksum(String),
     #[error("{0} doesn't match the release's SHA256SUMS; the download is damaged or was altered")]

@@ -33,8 +33,6 @@ fn tree(path: &Path, collections: Vec<ImportedCollection>) -> Tree {
     Tree {
         path: path.to_path_buf(),
         collections,
-        pre_request_script: String::new(),
-        test_script: String::new(),
     }
 }
 
@@ -55,7 +53,6 @@ fn synced(repo: &str, loaded: LoadedCollections) -> GitMsg {
         repo_id: repo.into(),
         loaded,
         label: "Pull: done".into(),
-        global_script: None,
     }))
 }
 
@@ -178,7 +175,6 @@ fn the_same_folder_or_remote_is_not_added_twice() {
             path: path.clone(),
             remote_url: remote.map(str::to_owned),
             loaded: LoadedCollections::default(),
-            global_script: None,
         }))
     };
     settle(
@@ -264,6 +260,23 @@ fn pulled_files_without_secrets_keep_the_local_ones() {
         ["abc", "dark"],
         "cookie rows came back blank from git"
     );
+}
+
+#[test]
+fn repository_scripts_stay_in_the_repository() {
+    let (mut state, dir) = app("git-local-global-scripts");
+    let repo = dir.path().join("shared");
+    vcs::init(&repo).unwrap();
+    vcs::write_working_tree(&repo, &[], "shared pre", "shared test").unwrap();
+    let before = std::fs::read(repo.join("global.json")).unwrap();
+    state.global_pre_request_editor = iced::widget::text_editor::Content::with_text("local pre");
+    state.global_test_editor = iced::widget::text_editor::Content::with_text("local test");
+
+    settle(&mut state, worker::add_folder(repo.clone(), false));
+    assert_eq!(state.global_pre_request_editor.text().trim_end(), "local pre");
+    assert_eq!(state.global_test_editor.text().trim_end(), "local test");
+    vcs::write_collections(&repo, &[sample_collection()]).unwrap();
+    assert_eq!(std::fs::read(repo.join("global.json")).unwrap(), before);
 }
 
 #[test]

@@ -17,8 +17,8 @@ use crate::ui::components::hover_box::hover_box;
 use crate::ui::components::{Surface, field, status_dot, tooltip};
 use crate::ui::icons;
 use crate::ui::theme::{
-    CONTROL_XL, MONO, RADIUS_SM, SPACE_LG, SPACE_MD, SPACE_XS, TEXT_CAPTION, TEXT_MD, TEXT_SM,
-    Tokens,
+    CONTROL_XL, RADIUS_SM, SPACE_LG, SPACE_MD, SPACE_XS, TEXT_CAPTION, TEXT_MD, TEXT_SM,
+    Tokens, UI_FONT, UI_FONT_MEDIUM,
 };
 
 /// Widget id of the URL editor, for Ctrl+L focus.
@@ -38,16 +38,13 @@ pub fn view<'a>(
     open_menu: Option<MenuId>,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
-    let ws = tab.is_websocket();
-    let lead: Element<'a, Message> = if ws {
-        ws_badge(t)
-    } else {
-        method_menu(tab, open_menu == Some(MenuId::Method), t)
-    };
+    let protocol = tab.socket_protocol();
+    let ws = protocol.is_some();
+    let lead = method_menu(tab, open_menu == Some(MenuId::Method), t);
     let mut bar = row![url_field(lead, tab, t)]
         .spacing(SPACE_MD)
         .align_y(Alignment::Center)
-        .padding([SPACE_MD, SPACE_LG]);
+        .padding([SPACE_LG, SPACE_LG]);
     bar = bar.push(if ws { ws_action(tab, t) } else { send_or_cancel(tab, t) });
     if !ws {
         bar = bar.push(actions_menu(open_menu == Some(MenuId::UrlActions), t));
@@ -67,9 +64,9 @@ pub fn view<'a>(
 fn url_field<'a>(lead: Element<'a, Message>, tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     let editor = text_editor(&tab.url_editor)
         .id(URL_EDITOR_ID)
-        .placeholder("Enter a URL, or paste a cURL command")
+        .placeholder("Enter a URL or paste cURL")
         .on_action(|action| Message::Request(RequestMsg::UrlEdited(action)))
-        .font(MONO)
+        .font(UI_FONT)
         .size(TEXT_MD)
         .height(Length::Shrink)
         .padding([0.0, SPACE_LG])
@@ -97,16 +94,19 @@ fn editor_style(t: &Tokens) -> text_editor::Style {
     text_editor::Style {
         background: Background::Color(Color::TRANSPARENT),
         border: Border::default(),
-        placeholder: t.text_subtle,
+        placeholder: t.text_muted,
         value: t.text,
         selection: field::selection(t),
     }
 }
 
 fn method_menu<'a>(tab: &'a RequestTabState, open: bool, t: &'a Tokens) -> Element<'a, Message> {
+    let protocol = tab.socket_protocol();
+    let label = protocol.unwrap_or(tab.method.as_str());
+    let color = if protocol.is_some() { t.accent_text } else { t.method_color(label) };
     let trigger = iced::widget::button(
         row![
-            text(tab.method.as_str()).font(MONO).size(TEXT_SM).color(t.method_color(tab.method.as_str())),
+            text(label).font(UI_FONT_MEDIUM).size(TEXT_SM).color(color),
             Space::new().width(Length::Fill),
             icons::chevron_down().size(TEXT_SM).color(t.text_muted),
         ]
@@ -125,7 +125,7 @@ fn method_menu<'a>(tab: &'a RequestTabState, open: bool, t: &'a Tokens) -> Eleme
     let panel = open.then(|| menu::panel(t, method_entries(tab, t), METHOD_WIDTH + SPACE_LG * 4.0));
     row![
         menu::popover(trigger, panel, Align::Start, Message::App(AppMsg::MenuDismissed)),
-        crate::ui::components::vsep(t, CONTROL_XL - 2.0),
+        container(crate::ui::components::vsep(t, crate::ui::theme::LINE_MD)).center_y(CONTROL_XL),
     ]
     .into()
 }
@@ -144,26 +144,21 @@ fn method_trigger_style(t: &Tokens, status: iced::widget::button::Status, open: 
 }
 
 fn method_entries<'a>(tab: &RequestTabState, t: &'a Tokens) -> Vec<Entry<'a, Message>> {
-    HttpMethod::all()
+    let mut entries: Vec<_> = HttpMethod::all()
         .iter()
         .map(|m| {
             Item::new(m.as_str(), Message::Request(RequestMsg::MethodChanged(m.clone())))
-                .styled(t.on_raised.methods.for_method(m.as_str()), MONO)
-                .checked(&tab.method == m)
+                .styled(t.on_raised.methods.for_method(m.as_str()), UI_FONT_MEDIUM)
+                .checked(tab.socket_protocol().is_none() && &tab.method == m)
                 .into()
         })
-        .collect()
-}
-
-fn ws_badge(t: &Tokens) -> Element<'_, Message> {
-    container(text("WS").font(MONO).size(TEXT_SM).color(t.accent_text))
-        .center_y(Length::Fill)
-        .width(METHOD_WIDTH)
-        .padding(Padding {
-            left: SPACE_LG,
-            ..Padding::ZERO
-        })
-        .into()
+        .collect();
+    entries.push(Entry::Separator);
+    for scheme in ["WS", "WSS", "MQTT", "MQTTS"] {
+        entries.push(Item::new(scheme, Message::Request(RequestMsg::SocketSelected(scheme)))
+            .checked(tab.socket_protocol() == Some(scheme)).into());
+    }
+    entries
 }
 
 fn send_or_cancel<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
@@ -189,7 +184,7 @@ fn ws_action<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message
     let (label, variant, msg) = if tab.ws.connected {
         ("Disconnect", Variant::Secondary, Some(RequestMsg::WsDisconnect))
     } else if tab.ws.connecting {
-        ("Connecting…", Variant::Primary, None)
+        ("Cancel", Variant::Secondary, Some(RequestMsg::WsDisconnect))
     } else {
         ("Connect", Variant::Primary, Some(RequestMsg::WsConnect))
     };
@@ -313,7 +308,7 @@ fn expanded_url<'a>(
         url = format!("{}…", rustman_core::text::head_capped(&url, PREVIEW_MAX_BYTES));
     }
     Some(
-        container(text(url).size(TEXT_CAPTION).font(MONO).color(t.text_muted))
+        container(text(url).size(TEXT_CAPTION).font(UI_FONT).color(t.text_muted))
             .padding(Padding {
                 left: SPACE_LG + METHOD_WIDTH + SPACE_LG,
                 bottom: SPACE_XS,

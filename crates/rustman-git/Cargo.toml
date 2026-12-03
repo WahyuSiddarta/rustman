@@ -13,6 +13,7 @@ rustman-core.workspace = true
 git2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile = "3"
 thiserror.workspace = true
 
 [dev-dependencies]

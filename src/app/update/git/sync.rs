@@ -20,7 +20,6 @@ pub(super) fn synced(state: &mut AppState, payload: SyncPayload) -> Task<Message
         repo_id,
         loaded,
         label,
-        global_script,
     } = payload;
     let unreadable: HashSet<&str> = loaded
         .unreadable
@@ -48,7 +47,6 @@ pub(super) fn synced(state: &mut AppState, payload: SyncPayload) -> Task<Message
     ids.extend(kept);
     let before = open_requests(state);
     apply(state, collections);
-    super::apply_global_script(state, global_script);
     resync_tabs(state, &before);
     if let Some(repo) = state.git_repos.iter_mut().find(|r| r.id == repo_id) {
         repo.collection_ids = ids;
@@ -64,7 +62,6 @@ pub(super) fn repo_added(state: &mut AppState, payload: RepoAddPayload) -> Task<
         path,
         remote_url,
         loaded,
-        global_script,
     } = payload;
     if let Some(reason) = already_added(&state.git_repos, Some(&path), remote_url.as_deref()) {
         state.status_message = Some(reason);
@@ -84,7 +81,6 @@ pub(super) fn repo_added(state: &mut AppState, payload: RepoAddPayload) -> Task<
         repos::save_local_only(&state.data_dir, &state.git.local_only);
     }
     apply(state, collections);
-    super::apply_global_script(state, global_script);
     state.git_repos.push(GitRepo {
         id: id.clone(),
         name: name.clone(),

@@ -34,7 +34,7 @@ pub(crate) fn target(response: &reqwest::Response) -> Option<Url> {
 
 /// `request`, which got `status` from `from`, rewritten to go to `to`.
 ///
-/// 307 and 308 resend the method and body; the others become a `GET`
+/// 307 and 308 replay a body only within its original origin; the others become a `GET`
 /// without one, as browsers do. Leaving the origin drops every header the
 /// request carried (its own `Content-Type` excepted when the body goes
 /// along), so a token in any header stays with the host it was meant for.
@@ -55,6 +55,9 @@ pub(crate) fn follow(
         status,
         StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT
     );
+    if !same_origin && resends_body && request.body().is_some() {
+        return Err(SendError::CrossOriginBody);
+    }
     if !resends_body {
         *request.body_mut() = None;
         if request.method() != Method::HEAD {
@@ -167,17 +170,33 @@ mod tests {
     }
 
     #[test]
-    fn a_temporary_redirect_resends_the_method_body_and_content_type() {
+    fn a_same_origin_temporary_redirect_resends_the_method_body_and_content_type() {
         let next = follow(
             request(Method::POST, "https://api.test/a"),
             StatusCode::TEMPORARY_REDIRECT,
-            url("https://other.test/b"),
+            url("https://api.test/b"),
             true,
         )
         .unwrap();
         assert_eq!(next.method(), Method::POST);
         assert!(next.body().is_some());
-        assert_eq!(header_names(&next), ["accept-encoding", "content-type"]);
+        assert!(next.headers().contains_key(CONTENT_TYPE));
+    }
+
+    #[test]
+    fn cross_origin_body_replay_is_refused() {
+        for status in [
+            StatusCode::TEMPORARY_REDIRECT,
+            StatusCode::PERMANENT_REDIRECT,
+        ] {
+            let result = follow(
+                request(Method::POST, "https://api.test/a"),
+                status,
+                url("https://other.test/b"),
+                true,
+            );
+            assert!(matches!(result, Err(SendError::CrossOriginBody)));
+        }
     }
 
     #[test]

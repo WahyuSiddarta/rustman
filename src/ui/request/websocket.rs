@@ -1,14 +1,21 @@
 use iced::{
     Alignment, Background, Border, Color, Element, Length,
-    widget::{Space, button, column, container, row, text, text_input},
+    widget::{Space, TextInput, column, container, row, text, text_input},
 };
 
 use crate::{
     message::{Message, RequestMsg},
     state::tabs::{RequestTabState, WsFrame, WsMessage},
     ui::{
+        components::{
+            button::{Size, Variant, button, button_with_icon},
+            field, hairline, scroll, status_dot,
+        },
         icons,
-        theme::{MONO, Palette, TEXT_SM, TEXT_CAPTION},
+        theme::{
+            CONTROL_LG, LINE_MD, MONO, Palette, SPACE_LG, SPACE_MD, SPACE_XS, TEXT_CAPTION,
+            TEXT_MD, TEXT_SM, Tokens, UI_FONT, line,
+        },
     },
 };
 
@@ -19,92 +26,107 @@ const FEED_SHOWN: usize = 200;
 pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let ws = &tab.ws;
 
-    let status_color = if ws.connected {
-        Palette::success()
+    let t = Palette::tokens();
+    let (status, color) = if ws.connected {
+        ("Connected", t.status.success)
+    } else if ws.connecting {
+        ("Connecting…", t.accent_text)
     } else {
-        Palette::text_muted()
+        ("Disconnected", t.text_muted)
     };
-    let status_bar = container(
-        row![
-            icons::dot(status_color),
-            text(if ws.connected {
-                "Connected"
-            } else {
-                "Disconnected"
-            })
-            .size(TEXT_CAPTION)
-            .color(status_color),
-            Space::new().width(Length::Fill),
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center),
-    )
-    .padding([4, 12]);
+    let mut controls = column![status_dot::status_text(status, color)].spacing(SPACE_MD);
+    if tab.is_mqtt() {
+        let editable = !ws.connected && !ws.connecting;
+        let username = input(t, "Username (optional)", &ws.username)
+            .on_input_maybe(editable.then_some(|v| Message::Request(RequestMsg::MqttUsername(v))));
+        let password = input(t, "Password", &ws.password)
+            .secure(true)
+            .on_input_maybe(editable.then_some(|v| Message::Request(RequestMsg::MqttPassword(v))));
+        let topic = input(t, "Topic or subscription filter", &ws.topic)
+            .on_input(|v| Message::Request(RequestMsg::MqttTopic(v)));
+        let subscription = |label: &'static str, subscribe, variant| {
+            button(t, label, variant, Size::Large).on_press_maybe(
+                (ws.connected && !ws.topic.is_empty())
+                    .then_some(Message::Request(RequestMsg::MqttSubscribe(subscribe))),
+            )
+        };
+        controls = controls
+            .push(row![username, password].spacing(SPACE_MD))
+            .push(
+                row![
+                    topic,
+                    subscription("Subscribe", true, Variant::Secondary),
+                    subscription("Unsubscribe", false, Variant::Ghost)
+                ]
+                .spacing(SPACE_MD)
+                .align_y(Alignment::Center),
+            );
+    }
 
-    let mut feed = column![].spacing(4).padding([8, 10]);
+    let mut feed = column![].spacing(SPACE_XS).padding([SPACE_MD, SPACE_LG]);
     let hidden = ws.messages.len().saturating_sub(FEED_SHOWN);
     if hidden > 0 {
-        feed = feed.push(text(format!("{hidden} earlier messages not shown")).size(TEXT_CAPTION).color(Palette::text_subtle()));
+        feed = feed.push(
+            text(format!("{hidden} earlier messages not shown"))
+                .size(TEXT_CAPTION)
+                .color(Palette::text_subtle()),
+        );
     }
     for msg in ws.messages.newest(FEED_SHOWN) {
         feed = feed.push(message_bubble(msg));
     }
-    if ws.messages.is_empty() {
-        feed = feed.push(
-            container(
-                text(if ws.connected {
-                    "Connected — send a message to start the feed"
-                } else {
-                    "Not connected. Hit Connect to open the socket."
-                })
-                .size(TEXT_SM)
-                .color(Palette::text_subtle()),
-            )
-            .padding([24, 0])
-            .center_x(Length::Fill)
-            .width(Length::Fill),
-        );
-    }
+    let messages: Element<'_, Message> = if ws.messages.is_empty() {
+        let hint = if ws.connecting {
+            "Waiting for the connection…"
+        } else if ws.connected && tab.is_mqtt() {
+            "Subscribe to a topic or publish a message."
+        } else if ws.connected {
+            "Send a message to start the feed."
+        } else {
+            "Connect to start messaging."
+        };
+        container(text(hint).size(TEXT_SM).color(t.text_muted))
+            .center(Length::Fill)
+            .into()
+    } else {
+        scroll::vertical(t, feed).height(Length::Fill).into()
+    };
 
-    let send_row = row![
-        text_input("Message to send…", &ws.draft)
+    let action = Message::Request(RequestMsg::WsSend);
+    let composer = row![
+        input(t, "Message to send…", &ws.draft)
             .on_input(|s| Message::Request(RequestMsg::WsMessageChanged(s)))
-            .on_submit(Message::Request(RequestMsg::WsSend))
-            .size(12)
-            .padding([8, 10])
-            .width(Length::Fill)
-            .style(crate::ui::styles::field_input),
-        button(
-            row![
-                icons::send().size(12).color(Color::WHITE),
-                text("Send").size(TEXT_SM).color(Color::WHITE),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center),
+            .on_submit_maybe(ws.connected.then_some(action.clone())),
+        button_with_icon(
+            t,
+            icons::send(),
+            if tab.is_mqtt() { "Publish" } else { "Send" },
+            Variant::Primary,
+            Size::Large
         )
-        .on_press(Message::Request(RequestMsg::WsSend))
-        .style(send_style)
-        .padding([8, 14]),
+        .on_press_maybe(ws.connected.then_some(action)),
     ]
-    .spacing(8)
+    .spacing(SPACE_MD)
     .align_y(Alignment::Center)
-    .padding([8, 10]);
+    .padding([SPACE_MD, SPACE_LG]);
 
     column![
-        status_bar,
-        crate::ui::components::scroll::vertical(crate::ui::theme::Palette::tokens(), feed).height(Length::Fill),
-        container(send_row).style(|_| container::Style {
-            background: Some(Background::Color(Palette::background())),
-            border: Border {
-                color: Palette::border_subtle(),
-                width: 1.0,
-                radius: 0.0.into()
-            },
-            ..Default::default()
-        }),
+        controls.padding([SPACE_MD, SPACE_LG]),
+        hairline(t),
+        messages,
+        hairline(t),
+        composer
     ]
-    .spacing(0)
     .into()
+}
+
+fn input<'a>(t: &'a Tokens, placeholder: &'a str, value: &'a str) -> TextInput<'a, Message> {
+    text_input(placeholder, value)
+        .font(UI_FONT)
+        .size(TEXT_MD)
+        .line_height(line(LINE_MD))
+        .padding([(CONTROL_LG - LINE_MD) / 2.0, SPACE_LG])
+        .style(move |_, status| field::field(t, status))
 }
 
 /// Chat-style bubble: outgoing on the right in accent, incoming on the left.
@@ -130,10 +152,16 @@ fn message_bubble(msg: &WsMessage) -> Element<'_, Message> {
 
     let bubble = container(
         column![
-            text(label).size(crate::ui::theme::TEXT_CAPTION).color(label_color),
+            text(label)
+                .size(crate::ui::theme::TEXT_CAPTION)
+                .color(label_color),
             text(msg.text.as_str())
                 .size(12)
-                .color(if msg.frame == WsFrame::Binary { Palette::text_muted() } else { Palette::text() })
+                .color(if msg.frame == WsFrame::Binary {
+                    Palette::text_muted()
+                } else {
+                    Palette::text()
+                })
                 .font(MONO),
         ]
         .spacing(2),
@@ -156,25 +184,4 @@ fn message_bubble(msg: &WsMessage) -> Element<'_, Message> {
         row![bubble, Space::new().width(Length::Fill)].into()
     };
     container(aligned).width(Length::Fill).into()
-}
-
-fn send_style(_t: &iced::Theme, s: iced::widget::button::Status) -> iced::widget::button::Style {
-    let accent = Palette::accent();
-    iced::widget::button::Style {
-        background: Some(Background::Color(match s {
-            iced::widget::button::Status::Hovered => Palette::accent_hover(),
-            _ => accent,
-        })),
-        text_color: Color::WHITE,
-        border: Border {
-            radius: 8.0.into(),
-            ..Default::default()
-        },
-        shadow: iced::Shadow {
-            color: Color { a: 0.3, ..accent },
-            offset: iced::Vector::new(0.0, 2.0),
-            blur_radius: 8.0,
-        },
-        ..Default::default()
-    }
 }

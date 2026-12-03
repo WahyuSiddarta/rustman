@@ -86,7 +86,7 @@ fn corpus(state: &AppState) -> Corpus<'_> {
         .map(|(index, tab)| TabItem {
             id: &tab.id,
             index,
-            method: if tab.is_websocket() { "WS" } else { tab.method.as_str() },
+            method: tab.socket_protocol().unwrap_or(tab.method.as_str()),
             title: &tab.title,
             url: &tab.url,
             path: tab

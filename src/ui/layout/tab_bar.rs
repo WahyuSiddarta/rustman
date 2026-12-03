@@ -19,7 +19,7 @@ use crate::ui::components::{hairline, status_dot, tooltip};
 use crate::ui::icons;
 use crate::ui::sidebar::collections::METHOD_COLUMN;
 use crate::ui::theme::{
-    CONTROL_MD, HAIRLINE, ICON_LG, MONO, RADIUS_XS, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS,
+    CONTROL_MD, HAIRLINE, ICON_LG, UI_FONT_MEDIUM, RADIUS_XS, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS,
     TAB_STRIP_HEIGHT, TEXT_CAPTION, TEXT_MD, TEXT_SM, Tokens,
 };
 use crate::ui::tree_label::{Face, Measured};
@@ -49,7 +49,7 @@ pub(crate) fn tab_label(tab: &RequestTabState) -> &str {
     if is_named(tab) || url.is_empty() {
         return tab.title.as_str();
     }
-    for scheme in ["https://", "http://", "wss://", "ws://"] {
+    for scheme in ["https://", "http://", "wss://", "ws://", "mqtts://", "mqtt://"] {
         // `get` rather than slicing: the URL is user text, and a byte index
         // can land inside a multi-byte character.
         if url.len() > scheme.len() && url.get(..scheme.len()).is_some_and(|p| p.eq_ignore_ascii_case(scheme)) {
@@ -66,7 +66,7 @@ fn is_named(tab: &RequestTabState) -> bool {
 }
 
 fn method_text(tab: &RequestTabState) -> &str {
-    if tab.is_websocket() { "WS" } else { tab.method.as_str() }
+    tab.socket_protocol().unwrap_or(tab.method.as_str())
 }
 
 /// A dot instead of the close button: edits not yet saved, or a request
@@ -95,7 +95,7 @@ pub(crate) fn sync_strip_labels(tabs: &mut TabManager) {
         if tab.strip_label.key == key && key != 0 {
             continue;
         }
-        let method = Measured::new(method_text(tab), TEXT_CAPTION, Face::Mono).width();
+        let method = Measured::new(method_text(tab), TEXT_CAPTION, Face::Medium).width();
         let title = Measured::new(tab_label(tab), TEXT_SM, Face::Regular);
         let (width, budget) = tab_geometry(method, title.width());
         let fitted = title.fitted(budget);
@@ -225,7 +225,7 @@ fn tab_view<'a>(tab: &'a RequestTabState, index: usize, active: bool, t: &'a Tok
     let method_color = t.method_color(method_text(tab));
     let content = |end: Element<'a, Message>| {
         row![
-            text(method_text(tab)).font(MONO).size(TEXT_CAPTION).color(method_color),
+            text(method_text(tab)).font(UI_FONT_MEDIUM).size(TEXT_CAPTION).color(method_color),
             text(label.text.as_str())
                 .size(TEXT_SM)
                 .wrapping(iced_core::text::Wrapping::None)
@@ -330,7 +330,7 @@ fn open_tabs_menu<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message
             .enumerate()
             .map(|(i, tab)| {
                 let method = text(method_text(tab))
-                    .font(MONO)
+                    .font(UI_FONT_MEDIUM)
                     .size(TEXT_CAPTION)
                     .color(t.on_raised.methods.for_method(method_text(tab)))
                     .width(*METHOD_COLUMN);
@@ -396,8 +396,9 @@ mod tests {
 
     #[test]
     fn websocket_tabs_are_labelled_ws_not_a_method() {
-        for url in ["ws://localhost:8080", "WSS://UPPER.example.com", "  wss://x.example.com"] {
-            assert_eq!(method_text(&tab_with_url(url)), "WS", "{url}");
+        for (url, protocol) in [("ws://localhost:8080", "WS"), ("WSS://UPPER.example.com", "WSS"),
+            ("  wss://x.example.com", "WSS"), ("mqtt://localhost", "MQTT"), ("MQTTS://host", "MQTTS")] {
+            assert_eq!(method_text(&tab_with_url(url)), protocol, "{url}");
         }
         assert_eq!(method_text(&tab_with_url("https://example.com/wss://nested")), "GET");
     }
@@ -466,7 +467,7 @@ mod tests {
     #[test]
     fn the_open_tabs_menu_fits_every_method_with_a_gap() {
         for method in crate::domain::request::HttpMethod::all() {
-            let label = Measured::new(method.as_str(), TEXT_CAPTION, Face::Mono).width();
+            let label = Measured::new(method.as_str(), TEXT_CAPTION, Face::Medium).width();
             assert!(*METHOD_COLUMN - label >= SPACE_MD, "{} leaves {:.1}px", method.as_str(), *METHOD_COLUMN - label);
         }
     }

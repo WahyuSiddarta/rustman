@@ -4,7 +4,7 @@ A free and open source API client built in Rust with iced. Native, no webview.
 
 I got tired of API clients that want an account, take hundreds of megabytes, and ship a whole browser to send an HTTP request, so I built my own. Nothing you do in it leaves your machine.
 
-**[Download](https://github.com/rust-man-org/rustman/releases/latest)** · **[Website](https://rust-man-org.github.io/rustman/)** · **[Discord](https://discord.gg/vfa8rKYzKG)**
+**[Download](https://github.com/WahyuSiddarta/rustman/releases/latest)** · **[Website](https://rust-man-org.github.io/rustman/)** · **[Discord](https://discord.gg/vfa8rKYzKG)**
 
 ---
 
@@ -28,7 +28,7 @@ Rustman is free and open source, and it will stay that way.
 - No telemetry or analytics.
 - Your collections, history and environments live on your machine.
 
-The app makes no network call you didn't ask for. The one you can turn on is the update check: **Check on launch** under Settings → About → Updates, off by default. The **Check for updates** button there works any time. Everything else happens on demand: your requests, and whatever you sync or download.
+Default fork builds omit the in-app updater. Network activity follows your requests and Git operations.
 
 ## Why Rustman
 
@@ -68,7 +68,8 @@ The app makes no network call you didn't ask for. The one you can turn on is the
 - **Auth.** Bearer, Basic, API key (header or query), Cookie, and JWT (HS256).
 - **Bodies.** JSON, Text, GraphQL (query and variables), and forms. A form goes out URL-encoded, or as multipart once a field holds a file; the file gets a Content-Type guessed from its extension. A text body is sent as `text/plain` unless you set a `Content-Type`.
 - **Environment variables.** `{{variable}}` from the active environment works in the URL, params, headers, auth fields, form fields, the body and WebSocket URLs. The URL bar shows the expanded URL under the field.
-- **WebSocket.** Type a `ws://` or `wss://` URL and the panel switches to WebSocket mode. Binary frames show as size and hex, and the message list keeps the newest 1,000.
+- **WebSocket.** Select WS or WSS in the method menu, or type a `ws://` or `wss://` URL and the panel switches to WebSocket mode. Binary frames show as size and hex, and the message list keeps the newest 1,000.
+- **MQTT.** Select MQTT or MQTTS in the method menu, or enter a broker address such as `mqtt://localhost:1883`. MQTTS uses TLS with system-trusted certificates and defaults to port 8883. Enter optional credentials, connect, then subscribe to a topic filter or publish a text payload to a topic. Each tab uses a clean MQTT 3.1.1 session with QoS 0. Broker credentials and topic drafts are kept in memory for that tab.
 - **Code editor.** Syntax highlighting and line numbers for the request body and the response, with full text selection.
 - **Scripting.** Pre-request and test scripts in a small language written in Rust. See [Scripting](#scripting).
 
@@ -110,13 +111,13 @@ Ctrl on Linux and Windows, Cmd on macOS. Settings → Shortcuts has the same lis
 
 ### Self update
 
-Settings → About → Updates checks GitHub releases and installs a newer one in place. The download is checked against the release's `SHA256SUMS`, and an older version is never installed. Package builds leave the updater out (see [Build from source](#build-from-source)).
+Builds explicitly compiled with `--features self-update` check this fork’s GitHub releases. Installation requires a matching entry in the release’s `SHA256SUMS`. The default build omits the updater.
 
 ## Scripting
 
 ![Rustman Scripting](docs/rustman-scripting.png)
 
-Pre-request and test scripts run on [**rustman-engine**](https://github.com/rust-man-org/rustman-engine), a small scripting language written in Rust for this app: not JavaScript, no `pm.*` API, no embedded runtime. A test script's assertions land in the response's **Tests** tab, with a selectable **Console** for anything you `print(...)`. **Global scripts** (Settings → General) run before every request's own scripts, so common setup isn't copied into each request.
+Pre-request and test scripts run on [**rustman-engine**](https://github.com/rust-man-org/rustman-engine), a small scripting language written in Rust for this app: not JavaScript, no `pm.*` API, no embedded runtime. A test script's assertions land in the response's **Tests** tab, with a selectable **Console** for anything you `print(...)`. **Global scripts** (Settings → General) run before every request's own scripts, so common setup isn't copied into each request. Global scripts are local settings. To adopt a script from a repository’s legacy `global.json`, review it and copy it into Settings → General.
 
 A pre-request script's `set_env` applies to the request it runs for, so a `{{token}}` it sets is the one that is sent. In a test script, `body()` returns the body that was sent, including `set_body` changes.
 
@@ -168,7 +169,7 @@ A few things are still missing.
 
 ## Download
 
-Grab the latest build from the [releases page](https://github.com/rust-man-org/rustman/releases/latest).
+Grab the latest build from the [releases page](https://github.com/WahyuSiddarta/rustman/releases/latest).
 
 | Platform | File |
 |---|---|
@@ -183,6 +184,8 @@ From 0.4.0 on, each release also has a `SHA256SUMS` file for checking the downlo
 The Linux archive holds the binary, its icon and desktop entry, and `install-desktop-entry.sh`, which installs the last two for your user so the app shows its own icon. The binary has no WebKitGTK, GTK or PDF runtime dependency. HTML responses show as readable text, and PDFs as a binary-response summary.
 
 ## Build from source
+
+On macOS, run `./packaging/macos/build-app.sh` to create a locally signed app for the current architecture. Open `target/release/Rustman.app` in Finder or drag it into Applications. With dependencies cached, pass `--offline`.
 
 You need:
 
@@ -206,7 +209,7 @@ Package managers should build with `--no-default-features`:
 cargo build --release --no-default-features
 ```
 
-That compiles the in-app updater out: no launch check, no Updates card in Settings → About, no update banner, and none of the code that replaces the running binary. The package manager stays the only thing that changes the installed executable. The default build keeps the updater.
+That compiles the in-app updater out: no launch check, no Updates card in Settings → About, no update banner, and none of the code that replaces the running binary. The package manager stays the only thing that changes the installed executable.
 
 ### Linux system dependencies
 

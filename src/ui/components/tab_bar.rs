@@ -1,13 +1,12 @@
-//! The 32 px underline tab bar used by each pane: tabs on the left, an
-//! optional trailing area (status, actions, a body-type menu) on the right,
-//! a hairline along the bottom that the active tab's 2 px accent covers.
+//! Request and response pane navigation, with a trailing slot for pane actions.
 
 use iced::widget::{Space, button, container, row, stack, text};
-use iced::{Alignment, Background, Color, Element, Length, Padding};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::ui::components::{hairline, progress, status_dot};
 use crate::ui::theme::{
-    SPACE_LG, SPACE_MD, SPACE_XL, TAB_BAR_HEIGHT, TAB_INDICATOR, TEXT_CAPTION, TEXT_SM, Tokens,
+    CONTROL_MD, RADIUS_SM, SPACE_MD, SPACE_XS, TAB_BAR_HEIGHT, TEXT_CAPTION, TEXT_SM, Tokens,
+    UI_FONT, UI_FONT_MEDIUM,
 };
 
 pub struct Tab<'a, M> {
@@ -94,11 +93,11 @@ impl<'a, M: Clone + 'a> TabBar<'a, M> {
     fn view(self) -> Element<'a, M> {
         let t = self.tokens;
         let mut items = row![]
-            .spacing(SPACE_XL)
+            .spacing(SPACE_XS)
             .align_y(Alignment::Center)
             .height(TAB_BAR_HEIGHT)
             .padding(Padding {
-                left: SPACE_LG,
+                left: SPACE_MD,
                 right: SPACE_MD,
                 ..Padding::ZERO
             });
@@ -130,28 +129,23 @@ impl<'a, M: Clone + 'a> From<TabBar<'a, M>> for Element<'a, M> {
 }
 
 fn tab_view<'a, M: Clone + 'a>(t: &'a Tokens, tab: Tab<'a, M>) -> Element<'a, M> {
+    if tab.on_press.is_none() {
+        return container(text(tab.label).size(TEXT_SM).font(UI_FONT_MEDIUM).color(t.text))
+            .padding([0.0, SPACE_XS])
+            .into();
+    }
     let mut label = row![].spacing(SPACE_MD - 2.0).align_y(Alignment::Center);
     if let Some(color) = tab.dot {
         label = label.push(status_dot::dot(color));
     }
-    label = label.push(text(tab.label).size(TEXT_SM));
+    label = label.push(text(tab.label).size(TEXT_SM).font(if tab.active { UI_FONT_MEDIUM } else { UI_FONT }));
     if let Some(n) = tab.count {
         label = label.push(text(crate::ui::format::count(n)).size(TEXT_CAPTION).color(t.text_muted));
     }
     let active = tab.active;
-    let indicator = container(Space::new().height(TAB_INDICATOR).width(Length::Fill)).style(move |_| {
-        container::Style {
-            background: active.then_some(Background::Color(t.accent)),
-            ..Default::default()
-        }
-    });
-    let content = stack![
-        container(label).height(Length::Fill).center_y(Length::Fill),
-        container(indicator).height(Length::Fill).align_y(Alignment::End),
-    ];
-    button(content)
-        .height(TAB_BAR_HEIGHT)
-        .padding(0)
+    button(container(label).center_y(CONTROL_MD))
+        .height(CONTROL_MD)
+        .padding([0.0, SPACE_MD])
         .on_press_maybe(tab.on_press)
         .style(move |_, status| style(t, status, active))
         .into()
@@ -160,9 +154,16 @@ fn tab_view<'a, M: Clone + 'a>(t: &'a Tokens, tab: Tab<'a, M>) -> Element<'a, M>
 fn style(t: &Tokens, status: iced::widget::button::Status, active: bool) -> iced::widget::button::Style {
     use iced::widget::button::Status;
     iced::widget::button::Style {
-        background: None,
+        background: if active {
+            Some(Background::Color(t.accent_soft))
+        } else if matches!(status, Status::Hovered | Status::Pressed) {
+            Some(Background::Color(t.hover))
+        } else {
+            None
+        },
+        border: Border { radius: RADIUS_SM.into(), ..Default::default() },
         text_color: match status {
-            _ if active => t.text,
+            _ if active => t.accent_text,
             Status::Hovered | Status::Pressed => t.text,
             _ => t.text_muted,
         },
@@ -176,12 +177,12 @@ mod tests {
     use iced::widget::button::Status;
 
     #[test]
-    fn active_and_hovered_tabs_read_as_text_others_muted() {
+    fn selected_and_hovered_tabs_have_distinct_emphasis() {
         let t = Tokens::for_theme(0);
-        assert_eq!(style(t, Status::Active, true).text_color, t.text);
+        assert_eq!(style(t, Status::Active, true).text_color, t.accent_text);
         assert_eq!(style(t, Status::Hovered, false).text_color, t.text);
         assert_eq!(style(t, Status::Active, false).text_color, t.text_muted);
-        assert_eq!(style(t, Status::Disabled, false).text_color, t.text_muted, "captions stay muted");
+        assert_eq!(style(t, Status::Active, true).background, Some(Background::Color(t.accent_soft)));
     }
 
     #[test]

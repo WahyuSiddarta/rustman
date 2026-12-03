@@ -5,7 +5,7 @@ use iced::{Color, Font};
 
 pub const MONO: Font = Font::with_name("JetBrains Mono");
 
-pub const UI_FONT: Font = Font::with_name("Noto Sans");
+pub const UI_FONT: Font = Font::with_name("Plus Jakarta Sans");
 pub const UI_FONT_MEDIUM: Font = Font {
     weight: Weight::Medium,
     ..UI_FONT
@@ -58,7 +58,7 @@ pub const ROW_HEIGHT: f32 = 28.0;
 /// Editable table rows (params, headers, cookies).
 pub const TABLE_ROW_HEIGHT: f32 = 32.0;
 /// Every per-pane tab bar (request tabs, response tabs).
-pub const TAB_BAR_HEIGHT: f32 = 32.0;
+pub const TAB_BAR_HEIGHT: f32 = 36.0;
 /// The status bar, including its top hairline.
 pub const STATUS_BAR_HEIGHT: f32 = 28.0;
 /// The open-request tab strip.
@@ -548,7 +548,7 @@ impl Tokens {
     /// Text color for a method label; "WS" (a socket, not a method) uses the
     /// accent, matching the WebSocket chip.
     pub fn method_color(&self, method: &str) -> Color {
-        if method.eq_ignore_ascii_case("WS") {
+        if ["WS", "WSS", "MQTT", "MQTTS"].iter().any(|p| method.eq_ignore_ascii_case(p)) {
             self.accent_text
         } else {
             self.methods.for_method(method)

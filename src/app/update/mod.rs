@@ -89,6 +89,13 @@ pub(crate) fn marks_session_dirty(message: &Message) -> bool {
                 | crate::message::WindowMsg::Resized(_)
                 | crate::message::WindowMsg::MaximizedChanged(_)
         )
+        | Message::WebSocket(..)
+        | Message::Request(
+            crate::message::RequestMsg::MqttTopic(_) | crate::message::RequestMsg::MqttUsername(_)
+            | crate::message::RequestMsg::MqttPassword(_) | crate::message::RequestMsg::MqttSubscribe(_)
+            | crate::message::RequestMsg::WsConnect | crate::message::RequestMsg::WsDisconnect
+            | crate::message::RequestMsg::WsSend | crate::message::RequestMsg::WsMessageChanged(_)
+        )
         | Message::Response(crate::message::ResponseMsg::FailureDetailsToggled)
         | Message::Git(crate::message::GitMsg::BranchLoaded { .. })
         | Message::ModifiersChanged(_)
@@ -160,7 +167,13 @@ fn dispatch(state: &mut AppState, message: Message) -> Task<Message> {
         Message::Sidebar(msg) => sidebar::handle(state, msg),
         Message::Request(msg) => request::handle(state, msg),
         Message::Response(msg) => response::handle(state, msg),
-        Message::WebSocket(msg) => ws::handle(state, msg),
+        Message::WebSocket(generation, msg) => {
+            if state.tabs.get_mut(msg.tab_id()).is_some_and(|t| t.ws.generation == generation) {
+                ws::handle(state, msg)
+            } else {
+                Task::none()
+            }
+        }
         Message::Palette(msg) => palette::handle(state, msg),
         Message::SaveDialog(msg) => save_dialog::handle(state, msg),
         Message::Git(msg) => git::handle(state, msg),

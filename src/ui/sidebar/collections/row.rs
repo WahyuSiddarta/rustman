@@ -13,7 +13,7 @@ use crate::ui::components::menu::{self, Align};
 use crate::ui::components::{button, field};
 use crate::ui::icons;
 use crate::ui::theme::{
-    CONTROL_SM, ICON_LG, ICON_SM, MONO, ROW_HEIGHT, SPACE_MD, SPACE_XS, TAB_INDICATOR,
+    CONTROL_SM, ICON_LG, ICON_SM, UI_FONT_MEDIUM, ROW_HEIGHT, SPACE_MD, SPACE_XS, TAB_INDICATOR,
     TEXT_CAPTION, TEXT_MD, Tokens,
 };
 use crate::ui::tree_label::{Face, Measured};
@@ -35,7 +35,7 @@ const ACTIONS: f32 = CONTROL_SM + SPACE_MD;
 pub static METHOD_COLUMN: LazyLock<f32> = LazyLock::new(|| {
     let widest = HttpMethod::all()
         .iter()
-        .map(|m| Measured::new(m.as_str(), TEXT_CAPTION, Face::Mono).width())
+        .map(|m| Measured::new(m.as_str(), TEXT_CAPTION, Face::Medium).width())
         .fold(0.0, f32::max);
     ((widest + SPACE_MD) / SPACE_XS).ceil() * SPACE_XS
 });
@@ -204,7 +204,7 @@ fn body(t: &'static Tokens, line: &Line) -> Element<'static, Message> {
     let lead: Element<'static, Message> = match &line.row.kind {
         RowKind::Request { method, .. } => text(method.as_str())
             .size(TEXT_CAPTION)
-            .font(MONO)
+            .font(UI_FONT_MEDIUM)
             .color(t.method_color(method.as_str()))
             .width(*METHOD_COLUMN)
             .into(),
@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn the_method_column_leaves_a_gap_after_the_longest_method() {
         for method in HttpMethod::all() {
-            let label = Measured::new(method.as_str(), TEXT_CAPTION, Face::Mono).width();
+            let label = Measured::new(method.as_str(), TEXT_CAPTION, Face::Medium).width();
             assert!(*METHOD_COLUMN - label >= SPACE_MD, "{} leaves {:.1}px", method.as_str(), *METHOD_COLUMN - label);
         }
         assert_eq!(*METHOD_COLUMN % SPACE_XS, 0.0, "on the spacing grid");

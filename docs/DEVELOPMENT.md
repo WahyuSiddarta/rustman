@@ -75,7 +75,7 @@ There are two storage layers and they are not equals.
 
    Boot reads everything in one snapshot before the first frame, then hands the connection to a `StoreThread` (`app::store`). From then on every write is queued there as one transaction, in order, so the UI thread never waits on SQLite; a failure comes back as `AppMsg::StoreFailed` and shows in the status line. The session is snapshotted on the UI thread but serialized and written on the store thread, 1.5 s after the last change (`session::AUTOSAVE_PAUSE`), and switching tabs writes nothing. `session::save_before_exit` writes the session only if something changed and waits for it before the process ends. Only one process writes a data directory: a second one, or a build older than the database's schema, opens it read-only and says so.
 
-2. **The git store (`rustman-git`) sits on top of SQLite as a version layer.** It is a git repo with one pretty-printed `{collection_id}.json` per collection (the `Collection`, its requests and its folders) and a `global.json` with the global scripts. Commits are manual; there is no commit on save. The store is two way: restore reads a commit's collections back into SQLite and the live state, and clone, open folder, pull and branch switch read the working tree back through `load_collections_from`. Clone, fetch, pull and push run through your system git, so they reuse your SSH keys and logins. Branches, the working diff, the log and multiple repos are wired in the Source Control panel.
+2. **The git store (`rustman-git`) sits on top of SQLite as a version layer.** It is a git repo with one pretty-printed `{collection_id}.json` per collection (the `Collection`, its requests and its folders). App-wide scripts live in local settings. The desktop Git sync ignores legacy `global.json` files. Commits are manual; there is no commit on save. The store is two way: restore reads a commit's collections back into SQLite and the live state, and clone, open folder, pull and branch switch read the working tree back through `load_collections_from`. Clone, fetch, pull and push run through your system git, so they reuse your SSH keys and logins. Branches, the working diff, the log and multiple repos are wired in the Source Control panel.
 
    - Files are written atomically with secrets blanked by `rustman_core::secrets::strip_collection_secrets`: bearer tokens, Basic passwords, API key values, JWT secrets, cookie values and credential header rows. A value that is only `{{variable}}` placeholders is kept. Query params are not touched.
    - Reading back runs `vcs::keep_local_secrets`, so a blank from git never replaces a value kept locally.
@@ -89,7 +89,7 @@ There are two storage layers and they are not equals.
 
 ## Testing
 
-Run `cargo test --workspace --all-targets`, and again with `--no-default-features`; CI runs both.
+Run `cargo test --workspace --all-targets`, and again with `--features self-update`; CI runs both.
 
 ### Golden format tests
 
@@ -115,7 +115,7 @@ The other integration suites are `rustman-store/tests/` (storage, workspace, dat
 
 ### CI and lints
 
-`.github/workflows/ci-iced.yml` builds the release app on Linux x86_64 and aarch64, checks the `--no-default-features` build, runs the tests in both feature sets, and lints. The lint policy:
+`.github/workflows/ci-iced.yml` builds the release app on Linux x86_64 and aarch64, checks the opt-in `self-update` build, runs the tests in both feature sets, and lints. The lint policy:
 
 - Every crate in `crates/` must pass `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`, with the curated pedantic set in the root `[workspace.lints]` and `clippy.toml`. `unsafe_code` is forbidden and `unreachable_pub` warns.
 - The app package doesn't opt into `[workspace.lints]` yet. Workspace-wide fmt and clippy run in CI as information only (`continue-on-error`) until it does.

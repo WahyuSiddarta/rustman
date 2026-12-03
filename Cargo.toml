@@ -105,15 +105,8 @@ unnested_or_patterns = "warn"
 unused_self = "warn"
 
 [features]
-# The default build ships the in-app updater: Settings → Updates checks GitHub
-# releases, and a newer release can replace the running binary. The launch
-# check itself is opt-in.
-#
-# Distro packages build with `--no-default-features`. The package manager owns
-# /usr/bin/rustman and delivers updates, so for those builds the updater, its
-# boot-time check and its archive/swapping dependencies are compiled out
-# entirely — nothing in the binary can overwrite a package-owned file.
-default = ["self-update"]
+# Fork builds leave in-app binary replacement disabled by default.
+default = []
 self-update = ["dep:rustman-update"]
 
 [dependencies]
@@ -155,7 +148,7 @@ rusqlite.workspace = true
 # Inline file data in form fields
 base64.workspace = true
 
-# In-app self-update (feature `self-update`, on by default). Optional so
+# In-app self-update (feature `self-update`, off by default). Optional so
 # package-manager builds (`--no-default-features`) drop it entirely.
 rustman-update = { workspace = true, optional = true }
 

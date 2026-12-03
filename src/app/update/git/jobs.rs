@@ -129,8 +129,6 @@ fn with_tree(
 ) -> Option<Work> {
     let path = repo_path(state, repo)?;
     let ids = super::owned_collection_ids(state, repo);
-    let pre_request_script = state.global_pre_request_editor.text();
-    let test_script = state.global_test_editor.text();
     let saved = state
         .store
         .as_ref()
@@ -145,8 +143,6 @@ fn with_tree(
                 let tree = Tree {
                     path,
                     collections,
-                    pre_request_script,
-                    test_script,
                 };
                 blocking(move || work(tree)).await
             }

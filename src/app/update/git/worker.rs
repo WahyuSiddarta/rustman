@@ -14,22 +14,15 @@ use crate::services::vcs::{self, Checkout, GitError, GitIdentity, Skipped};
 const LOG_LIMIT: usize = 50;
 
 /// What a repository's working tree should hold: the saved collections it
-/// owns and the global scripts.
+/// owns.
 pub(super) struct Tree {
     pub path: PathBuf,
     pub collections: Vec<ImportedCollection>,
-    pub pre_request_script: String,
-    pub test_script: String,
 }
 
 impl Tree {
     fn write(&self) -> Result<Skipped, GitError> {
-        vcs::write_working_tree(
-            &self.path,
-            &self.collections,
-            &self.pre_request_script,
-            &self.test_script,
-        )
+        vcs::write_collections(&self.path, &self.collections)
     }
 }
 
@@ -232,7 +225,6 @@ pub(super) fn restore(repo: String, path: &Path, commit: &str) -> GitMsg {
             repo_id: repo,
             loaded,
             label: format!("Restored {}", short_hash(commit)),
-            global_script: vcs::read_commit_global_script(path, commit),
         })),
         Err(e) => error(&e),
     }
@@ -249,7 +241,6 @@ fn synced(repo: String, path: &Path, label: String) -> GitMsg {
             repo_id: repo,
             loaded,
             label,
-            global_script: vcs::read_global_script(path),
         })),
         Err(e) => error(&e),
     }
@@ -279,7 +270,6 @@ fn added(name: String, path: PathBuf, remote_url: Option<String>) -> GitMsg {
     match vcs::load_collections_from(&path) {
         Ok(loaded) => GitMsg::RepoAdded(Box::new(RepoAddPayload {
             name,
-            global_script: vcs::read_global_script(&path),
             path,
             remote_url,
             loaded,

@@ -19,6 +19,11 @@ pub struct WsState {
     pub connecting: bool,
     pub draft: String,
     pub messages: WsFeed,
+    pub generation: u64,
+    pub topic: String,
+    pub username: String,
+    pub password: String,
+    pub mqtt: Option<rustman_http::mqtt::Handle>,
     pub outgoing_tx: Option<mpsc::Sender<String>>,
 }
 
@@ -461,11 +466,22 @@ impl RequestTabState {
         }
     }
 
+    pub fn disconnect_socket(&mut self) {
+        self.ws.connected = false;
+        self.ws.connecting = false;
+        self.ws.outgoing_tx = None;
+        self.ws.mqtt = None;
+        self.ws.generation = self.ws.generation.wrapping_add(1);
+    }
+
     /// Set the URL and rebuild the bar content to match. Use for every
     /// programmatic replacement (import, param sync, restore) — cursor reset
     /// is correct there. Per-keystroke typing must NOT go through here: it
     /// performs into the existing editor so the cursor survives.
     pub fn set_url(&mut self, url: String) {
+        if self.url != url && (self.ws.connected || self.ws.connecting) {
+            self.disconnect_socket();
+        }
         self.url = url;
         self.url_editor = text_editor::Content::with_text(&self.url);
     }
@@ -754,9 +770,13 @@ impl RequestTabState {
         }
     }
 
-    pub fn is_websocket(&self) -> bool {
-        let u = self.url.trim_start().to_ascii_lowercase();
-        u.starts_with("ws://") || u.starts_with("wss://")
+    pub fn socket_protocol(&self) -> Option<&'static str> {
+        let (scheme, _) = self.url.trim_start().split_once("://")?;
+        ["WS", "WSS", "MQTT", "MQTTS"].into_iter().find(|p| p.eq_ignore_ascii_case(scheme))
+    }
+
+    pub fn is_mqtt(&self) -> bool {
+        matches!(self.socket_protocol(), Some("MQTT" | "MQTTS"))
     }
 
     pub fn from_saved(req: &SavedRequest) -> Self {

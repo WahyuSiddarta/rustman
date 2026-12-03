@@ -115,6 +115,9 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
         RequestMsg::UrlChanged(v) => {
             // The bar editor already holds this text; rebuilding it here
             // would reset the cursor on every keystroke.
+            if tab.url != v && (tab.ws.connected || tab.ws.connecting) {
+                tab.disconnect_socket();
+            }
             tab.url = v;
             tab.params = sync_params_from_url(&tab.url, &tab.params);
             tab.modified = true;
@@ -166,7 +169,24 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
                 }
             }
         }
+        RequestMsg::SocketSelected(scheme) => {
+            if tab.socket_protocol() != Some(scheme) {
+                let endpoint = tab.url.trim();
+                let host = endpoint.split_once("://").map_or(endpoint, |(_, tail)| tail);
+                tab.set_url(format!("{}://{host}", scheme.to_ascii_lowercase()));
+                tab.modified = true;
+                use iced::widget::text_editor::{Action, Motion};
+                tab.url_editor.perform(Action::Move(Motion::DocumentEnd));
+            }
+            return super::app_msg::focus_url_bar(state);
+        }
         RequestMsg::MethodChanged(m) => {
+            if let Some(protocol) = tab.socket_protocol() {
+                let scheme = if matches!(protocol, "WSS" | "MQTTS") { "https" } else { "http" };
+                let (_, host) = tab.url.trim().split_once("://").unwrap_or(("", ""));
+                tab.set_url(format!("{scheme}://{host}"));
+                tab.modified = true;
+            }
             if tab.method != m {
                 tab.method = m;
                 tab.modified = true;
@@ -261,6 +281,10 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
         RequestMsg::SwitchTab(i) => {
             state.tabs.switch_to(i);
             return Task::none();
+        }
+        RequestMsg::Send if tab.socket_protocol().is_some() => {
+            let action = if tab.ws.connected { RequestMsg::WsSend } else { RequestMsg::WsConnect };
+            return handle(state, action);
         }
         RequestMsg::Send => return send(state),
         RequestMsg::HeaderAdded => {
@@ -464,7 +488,25 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
             attach_upload(state, &tab_id, &field_id, pasted_path, file);
         }
         RequestMsg::WsMessageChanged(v) => tab.ws.draft = v,
+        RequestMsg::MqttTopic(value) => tab.ws.topic = value,
+        RequestMsg::MqttUsername(value) => tab.ws.username = value,
+        RequestMsg::MqttPassword(value) => tab.ws.password = value,
+        RequestMsg::MqttSubscribe(subscribe) => {
+            if let Some(client) = &tab.ws.mqtt {
+                if let Err(error) = client.subscription(&tab.ws.topic, subscribe) {
+                    state.status_message = Some(error);
+                    return Task::none();
+                }
+                let action = if subscribe { "Subscribe" } else { "Unsubscribe" };
+                let line = format!("{action}: {}", tab.ws.topic);
+                tab.ws.messages.push(crate::state::tabs::WsMessage::text(&line, crate::state::tabs::WsFrame::Sent));
+            }
+        }
         RequestMsg::WsConnect => {
+            if tab.socket_protocol().is_none() || tab.ws.connected || tab.ws.connecting {
+                return Task::none();
+            }
+            tab.ws.generation = tab.ws.generation.wrapping_add(1);
             let env = state.environments.iter().find(|e| e.is_active);
             let tab = state.tabs.active_tab_mut();
             tab.ws.url = rustman_core::template::resolve_url(&tab.url, env);
@@ -473,9 +515,22 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
             tab.ws.messages.clear();
         }
         RequestMsg::WsDisconnect => {
-            tab.ws.outgoing_tx = None;
-            tab.ws.connected = false;
-            tab.ws.connecting = false;
+            if tab.ws.mqtt.as_ref().is_some_and(|client| client.disconnect()) {
+                return Task::none();
+            }
+            tab.disconnect_socket();
+        }
+        RequestMsg::WsSend if tab.is_mqtt() => {
+            if let Some(client) = &tab.ws.mqtt {
+                match client.publish(&tab.ws.topic, &tab.ws.draft) {
+                    Ok(()) => {
+                        let line = format!("{} · {}", tab.ws.topic, tab.ws.draft);
+                        tab.ws.messages.push(crate::state::tabs::WsMessage::text(&line, crate::state::tabs::WsFrame::Sent));
+                        tab.ws.draft.clear();
+                    }
+                    Err(e) => state.status_message = Some(e),
+                }
+            }
         }
         RequestMsg::WsSend => {
             if let Some(tx) = tab.ws.outgoing_tx.clone() {
@@ -815,6 +870,7 @@ fn edit_class(msg: &RequestMsg) -> EditClass {
         | M::ParamToggled(_)
         | M::HeadersBulkToggle
         | M::ParamsBulkToggle
+        | M::SocketSelected(_)
         | M::MethodChanged(_)
         | M::AuthTypeChanged(_)
         | M::ApiKeyLocationChanged(_) => EditClass::Discrete,

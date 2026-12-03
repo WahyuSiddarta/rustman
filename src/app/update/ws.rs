@@ -6,6 +6,13 @@ use crate::state::tabs::{RequestTabState, WsFrame, WsMessage};
 
 pub(super) fn handle(state: &mut AppState, msg: WsMsg) -> Task<Message> {
     match msg {
+        WsMsg::BrokerReady { tab_id, handle } => {
+            if let Some(tab) = state.tabs.get_mut(&tab_id).filter(|t| t.ws.connecting) {
+                tab.ws.connecting = false;
+                tab.ws.connected = true;
+                tab.ws.mqtt = Some(handle);
+            }
+        }
         WsMsg::Handshake { tab_id, sender } => {
             // A handshake landing after Disconnect must not reconnect.
             if let Some(tab) = state.tabs.get_mut(&tab_id).filter(|t| t.ws.connecting) {
@@ -41,9 +48,7 @@ pub(super) fn handle(state: &mut AppState, msg: WsMsg) -> Task<Message> {
 
 /// The tab a socket event belongs to; `None` once that tab is closed.
 fn disconnect(tab: &mut RequestTabState) {
-    tab.ws.connected = false;
-    tab.ws.connecting = false;
-    tab.ws.outgoing_tx = None;
+    tab.disconnect_socket();
 }
 
 #[cfg(test)]
@@ -100,6 +105,28 @@ mod tests {
         let _ = handle(&mut state, WsMsg::Handshake { tab_id, sender });
         let ws = &state.tabs.active_tab().ws;
         assert!(!ws.connected && ws.outgoing_tx.is_none());
+    }
+
+    #[test]
+    fn mqtt_selection_shortcut_and_late_events_follow_the_tab_connection() {
+        use crate::app::update::update;
+        use crate::message::RequestMsg;
+
+        let dir = TempDir::new("mqtt-tab");
+        let mut state = crate::app::boot::load(dir.path().to_path_buf());
+        state.tabs.active_tab_mut().set_url("https://localhost:8883".into());
+        let _ = update(&mut state, Message::Request(RequestMsg::SocketSelected("MQTTS")));
+        let _ = update(&mut state, Message::Request(RequestMsg::Send));
+        let tab = state.tabs.active_tab();
+        assert_eq!(tab.ws.url, "mqtts://localhost:8883");
+        assert!(tab.ws.connecting);
+        assert!(!tab.is_loading);
+        let generation = tab.ws.generation;
+        let tab_id = tab.id.clone();
+        let _ = update(&mut state, Message::Request(RequestMsg::WsDisconnect));
+        let _ = update(&mut state, Message::Request(RequestMsg::WsConnect));
+        let _ = update(&mut state, Message::WebSocket(generation, WsMsg::Disconnected { tab_id }));
+        assert!(state.tabs.active_tab().ws.connecting);
     }
 
     #[test]

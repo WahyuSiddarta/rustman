@@ -9,6 +9,7 @@ mod redirect;
 mod request;
 mod response;
 mod transport;
+pub mod mqtt;
 pub mod websocket;
 
 pub use client::{TlsOptions, TlsPin, build_client_with, try_build_client};

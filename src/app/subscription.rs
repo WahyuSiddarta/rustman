@@ -38,6 +38,8 @@ pub(crate) fn subscription(state: &AppState) -> Subscription<Message> {
                 WsConn {
                     tab_id: t.id.clone(),
                     url: t.ws.url.clone(),
+                    generation: t.ws.generation,
+                    broker: t.is_mqtt().then(|| (t.ws.username.clone(), t.ws.password.clone())),
                 },
                 ws_stream,
             )
@@ -98,20 +100,31 @@ pub(crate) fn subscription(state: &AppState) -> Subscription<Message> {
 struct WsConn {
     tab_id: String,
     url: String,
+    generation: u64,
+    broker: Option<(String, String)>,
 }
 
 fn ws_stream(conn: &WsConn) -> impl iced::futures::Stream<Item = Message> + use<> {
     let url = conn.url.clone();
     let tab_id = conn.tab_id.clone();
+    let generation = conn.generation;
+    let broker = conn.broker.clone();
     iced::stream::channel(
         256,
         move |mut output: iced::futures::channel::mpsc::Sender<Message>| async move {
             use crate::services::websocket::WsEvent;
+            if let Some((username, password)) = broker {
+                let result = broker_stream(&url, &username, &password, &tab_id, generation, &mut output).await;
+                if let Err(error) = result {
+                    let _ = output.send(Message::WebSocket(generation, WsMsg::Error { tab_id, error })).await;
+                }
+                return;
+            }
             match websocket::connect(url).await {
                 Ok((handle, mut rx)) => {
                     let (out_tx, mut out_rx) = tokio::sync::mpsc::channel::<String>(64);
                     let _ = output
-                        .send(Message::WebSocket(WsMsg::Handshake {
+                        .send(Message::WebSocket(generation, WsMsg::Handshake {
                             tab_id: tab_id.clone(),
                             sender: out_tx,
                         }))
@@ -127,13 +140,13 @@ fn ws_stream(conn: &WsConn) -> impl iced::futures::Stream<Item = Message> + use<
                             event = rx.recv() => {
                                 match event {
                                     Some(WsEvent::Text(t)) => {
-                                        let _ = output.send(Message::WebSocket(WsMsg::TextFrame { tab_id: tab_id.clone(), text: t })).await;
+                                        let _ = output.send(Message::WebSocket(generation, WsMsg::TextFrame { tab_id: tab_id.clone(), text: t })).await;
                                     }
                                     Some(WsEvent::Binary(data)) => {
-                                        let _ = output.send(Message::WebSocket(WsMsg::BinaryFrame { tab_id: tab_id.clone(), data })).await;
+                                        let _ = output.send(Message::WebSocket(generation, WsMsg::BinaryFrame { tab_id: tab_id.clone(), data })).await;
                                     }
                                     Some(WsEvent::Disconnected) | None => {
-                                        let _ = output.send(Message::WebSocket(WsMsg::Disconnected { tab_id: tab_id.clone() })).await;
+                                        let _ = output.send(Message::WebSocket(generation, WsMsg::Disconnected { tab_id: tab_id.clone() })).await;
                                         break;
                                     }
                                     _ => {}
@@ -143,11 +156,43 @@ fn ws_stream(conn: &WsConn) -> impl iced::futures::Stream<Item = Message> + use<
                     }
                 }
                 Err(e) => {
-                    let _ = output.send(Message::WebSocket(WsMsg::Error { tab_id, error: e })).await;
+                    let _ = output.send(Message::WebSocket(generation, WsMsg::Error { tab_id, error: e })).await;
                 }
             }
         },
     )
+}
+
+async fn broker_stream(
+    url: &str, username: &str, password: &str, tab: &str, generation: u64,
+    output: &mut iced::futures::channel::mpsc::Sender<Message>,
+) -> Result<(), String> {
+    use rustman_http::mqtt::{self, Update};
+    let (handle, mut session) = mqtt::connect(url, username, password).await?;
+    let ready = WsMsg::BrokerReady { tab_id: tab.to_owned(), handle };
+    if output.send(Message::WebSocket(generation, ready)).await.is_err() {
+        return Ok(());
+    }
+    loop {
+        let tab_id = tab.to_owned();
+        let event = match session.next_update().await? {
+            Update::Publication { topic, payload } => {
+                let preview = match std::str::from_utf8(&payload) {
+                    Ok(text) => rustman_core::text::head_capped(text, 4096).to_owned(),
+                    Err(_) => crate::state::tabs::WsMessage::binary(&payload).text,
+                };
+                WsMsg::TextFrame { tab_id, text: format!("{topic} · {preview}") }
+            }
+            Update::Notice(text) => WsMsg::TextFrame { tab_id, text },
+            Update::Closed => {
+                let _ = output.send(Message::WebSocket(generation, WsMsg::Disconnected { tab_id })).await;
+                return Ok(());
+            }
+        };
+        if output.send(Message::WebSocket(generation, event)).await.is_err() {
+            return Ok(());
+        }
+    }
 }
 
 fn modifier_changes(event: Event, _status: event::Status, _window: window::Id) -> Option<Message> {

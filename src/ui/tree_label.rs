@@ -16,7 +16,7 @@ use crate::ui::theme::{MONO, Tokens, UI_FONT, UI_FONT_MEDIUM};
 const ELLIPSIS: char = '…';
 /// JetBrains Mono advances every glyph by exactly this many em.
 const MONO_ADVANCE_EM: f32 = 0.6;
-/// Advance used for glyphs the font lacks, about the Noto Sans mean.
+/// Advance used for glyphs missing from the bundled face.
 const FALLBACK_ADVANCE_EM: f32 = 0.55;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,8 +41,8 @@ impl Face {
         static REGULAR: std::sync::OnceLock<ParsedFace> = std::sync::OnceLock::new();
         static MEDIUM: std::sync::OnceLock<ParsedFace> = std::sync::OnceLock::new();
         let (cell, data): (&std::sync::OnceLock<ParsedFace>, &'static [u8]) = match self {
-            Face::Regular => (&REGULAR, include_bytes!("../../assets/fonts/NotoSans-Regular.ttf")),
-            Face::Medium => (&MEDIUM, include_bytes!("../../assets/fonts/NotoSans-Medium.ttf")),
+            Face::Regular => (&REGULAR, include_bytes!("../../assets/fonts/PlusJakartaSans-Regular.ttf")),
+            Face::Medium => (&MEDIUM, include_bytes!("../../assets/fonts/PlusJakartaSans-Medium.ttf")),
             Face::Mono => return None,
         };
         cell.get_or_init(|| ttf_parser::Face::parse(data, 0).ok()).as_ref()

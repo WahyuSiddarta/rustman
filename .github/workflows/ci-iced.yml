@@ -63,8 +63,8 @@ jobs:
       - name: Build (release)
         run: cargo build --release
 
-      - name: Check distro build (no self-update feature)
-        run: cargo check --workspace --no-default-features --all-targets
+      - name: Check opt-in updater build
+        run: cargo check --workspace --features self-update --all-targets
 
       - name: Upload binary artefact
         uses: actions/upload-artifact@v4
@@ -97,8 +97,8 @@ jobs:
       # tests must pass there too.
       - name: Test
         run: cargo test --workspace --all-targets
-      - name: Test (no default features)
-        run: cargo test --workspace --all-targets --no-default-features
+      - name: Test (opt-in updater)
+        run: cargo test --workspace --all-targets --features self-update
 
   lint:
     name: Lint

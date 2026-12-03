@@ -6,7 +6,7 @@ pub enum Message {
     Sidebar(SidebarMsg),
     Request(RequestMsg),
     Response(ResponseMsg),
-    WebSocket(WsMsg),
+    WebSocket(u64, WsMsg),
     Palette(PaletteMsg),
     SaveDialog(SaveDialogMsg),
     Git(GitMsg),
@@ -221,10 +221,15 @@ pub enum RequestMsg {
     PreRequestScriptEdited(iced_code_editor::Message),
     TestScriptEdited(iced_code_editor::Message),
     // WebSocket
+    SocketSelected(&'static str),
     WsConnect,
     WsDisconnect,
     WsMessageChanged(String),
     WsSend,
+    MqttTopic(String),
+    MqttUsername(String),
+    MqttPassword(String),
+    MqttSubscribe(bool),
     // Tabs
     NewTab,
     /// By tab id: an index would point at another tab once an earlier
@@ -355,6 +360,7 @@ pub enum ResponseTab {
 /// Events from a tab's WebSocket stream. Each carries the tab it belongs to:
 /// a background tab's socket must never write into whichever tab is in front.
 pub enum WsMsg {
+    BrokerReady { tab_id: String, handle: rustman_http::mqtt::Handle },
     TextFrame {
         tab_id: String,
         text: String,
@@ -374,6 +380,16 @@ pub enum WsMsg {
         tab_id: String,
         sender: mpsc::Sender<String>,
     },
+}
+
+impl WsMsg {
+    pub fn tab_id(&self) -> &str {
+        match self {
+            Self::BrokerReady { tab_id, .. } | Self::Handshake { tab_id, .. }
+            | Self::Disconnected { tab_id } | Self::TextFrame { tab_id, .. }
+            | Self::Error { tab_id, .. } | Self::BinaryFrame { tab_id, .. } => tab_id,
+        }
+    }
 }
 
 // ── Git panel ─────────────────────────────────────────────────────────────────
@@ -486,7 +502,6 @@ pub struct RepoAddPayload {
     pub path: std::path::PathBuf,
     pub remote_url: Option<String>,
     pub loaded: crate::services::vcs::LoadedCollections,
-    pub global_script: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -494,7 +509,6 @@ pub struct SyncPayload {
     pub repo_id: String,
     pub loaded: crate::services::vcs::LoadedCollections,
     pub label: String,
-    pub global_script: Option<(String, String)>,
 }
 
 // ── Save dialog ───────────────────────────────────────────────────────────────

@@ -76,7 +76,7 @@ jobs:
 
             Built from commit [`${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}).
 
-            Download the installer for your platform below. The app will also auto-update if you already have it installed.
+            Download the installer for your platform below.
           draft: false
           prerelease: false
           generate_release_notes: true
@@ -216,7 +216,7 @@ jobs:
             <key>CFBundleExecutable</key>
             <string>rustman</string>
             <key>CFBundleIdentifier</key>
-            <string>com.animeshchaudhri.rustman</string>
+            <string>io.github.wahyusiddarta.rustman</string>
             <key>CFBundleName</key>
             <string>Rustman</string>
             <key>CFBundleDisplayName</key>

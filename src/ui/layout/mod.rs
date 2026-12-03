@@ -313,7 +313,7 @@ fn custom_frame(state: &AppState) -> bool {
 /// default geometry), with the splitter overlaid on the boundary.
 fn panes<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
     let tab = state.tabs.active_tab();
-    if tab.is_websocket() {
+    if tab.socket_protocol().is_some() {
         return container(request::websocket::view(tab))
             .style(canvas_style)
             .width(Length::Fill)
